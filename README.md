@@ -2,7 +2,7 @@
 
 **Automatic Prefix Caching (APC) hit-rate debugger, vLLM V1 block-hash simulator, and transparent OpenAI-compatible pass-through proxy.**
 
-**Author:** Sarthakk Anjariya &nbsp;|&nbsp; **License:** MIT (2026) &nbsp;|&nbsp; **Python:** >= 3.10
+**Author:** Sarthakk Anjariya &nbsp;|&nbsp; **License:** MIT (2026) &nbsp;|&nbsp; **Python:** >= 3.10 &nbsp;|&nbsp; **Blog:** [My KV Cache Has Trust Issues (Dev.to)](https://dev.to/solivagus17/my-kv-cache-has-trust-issues-5hb2)
 
 Most LLM observability only tells you ***that*** your prefix cache hit rate dropped (a single Prometheus ratio: `hits / queries`). You are left guessing why.
 
