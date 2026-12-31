@@ -2,11 +2,15 @@
 
 **Automatic Prefix Caching (APC) hit-rate debugger, vLLM V1 block-hash simulator, and transparent OpenAI-compatible pass-through proxy.**
 
+**Author:** Sarthakk Anjariya &nbsp;|&nbsp; **License:** MIT (2026) &nbsp;|&nbsp; **Python:** >= 3.10
+
 Most LLM observability only tells you ***that*** your prefix cache hit rate dropped (a single Prometheus ratio: `hits / queries`). You are left guessing why.
 
 **`vllm-prefix-lint` tells you *which token*, *which OpenAI JSON field*, *how much prefill compute you can reclaim*, and *whether to blame your prompt or vLLM*.**
 
-![vllm-prefix-lint demo output showing summary panel, critical issues, and KV-cache block heatmap](assets/demo.png)
+<p align="center">
+  <img src="assets/demo.png" alt="vllm-prefix-lint demo output showing summary panel, critical issues, and KV-cache block heatmap" width="855" />
+</p>
 
 ---
 
@@ -49,9 +53,9 @@ flowchart LR
 **Test setup:**
 - **Upstream:** `qwen3:4b` via Ollama (OpenAI-compatible `/v1/chat/completions`)
 - **Proxy config:** `--block-size 16 --model approx`
-- **Workload:** 3 sequential requests (`162` tokens each, `486` total tokens) with a live ISO-8601 timestamp and `req_` ID prepended inside `messages[0].content` ahead of a shared SRE system prompt.
+- **Workload:** 3 sequential requests (`162` tokens each, `486` total tokens) with a live ISO-8601 timestamp and `req_` ID prepended inside `messages[0].content` ahead of a shared SRE system prompt, followed by a clean static-prefix run (`6` requests, `792` tokens).
 
-**Observed output:**
+**Observed output (broken prefix run):**
 
 | Metric | Value |
 | --- | --- |
@@ -67,16 +71,22 @@ flowchart LR
 **Key findings:**
 - **Chained hashing amplified a tiny prefix edit into a near-total miss:** requests 2 and 3 matched only block 0 (`9.9%` per request, `16 / 162` tokens) and missed all remaining 9 full blocks because the timestamp and `req_` ID mutated block 1.
 - **Deduplicated savings math:** both `TIMESTAMP_IN_PREFIX` and `UUID_OR_ID_IN_PREFIX` sat in the same prefix span (`224` reclaimable tokens each); the summary panel deduplicated them instead of double-counting `448` tokens.
+- **Clean static prefix recovered immediately:** removing the timestamp and `req_` ID eliminated every issue, raised overall hit rate to **`72.7%`** across 6 requests (`proxy-0001` cold-start `0.0%`, `proxy-0002`–`0003` at `72.7%`), and hit **`97.0%`** on repeated turns (`proxy-0004`–`0006`).
 - **Graceful non-vLLM fallback:** Ollama does not expose vLLM's Prometheus `/metrics` endpoint, so `Actual vLLM Hit Rate` reported `n/a (no /metrics)` without interrupting proxied traffic.
 
 > **Transparency note:** This live proxy test used **`qwen3:4b` on Ollama** with the default **`approx`** tokenizer (so `Actual vLLM Hit Rate` from Prometheus `/metrics` was `n/a`). When pointed at a vLLM server with `--model Qwen/Qwen3-4B` (via the `[hf]` extra), `vllm-prefix-lint` additionally compares theoretical vs. actual `/metrics` hit rates, peak KV-cache occupancy, and preemption deltas.
 
-### Before vs. After (`qwen3:4b`)
-| Before (Timestamp + ID in System Prompt — `6.6%` hit rate) | After (Clean Static Prefix — `72.7%` overall, `97.0%` warm) |
-| --- | --- |
-| ![Before: 6.6% hit rate with timestamp and request ID issues](assets/qwen3-before.png) | ![After: clean static prefix with 72.7% overall and 97.0% warm hit rate](assets/qwen3-after.png) |
+### Before — Volatile Timestamp + Request ID in System Prompt (`6.6%` hit rate)
 
-*In the clean run above, `proxy-0001` cold-starts at `0.0%`, `proxy-0002`–`0003` hit `72.7%`, and repeated questions (`proxy-0004`–`0006`) reach `97.0%` with zero issues detected.*
+<p align="center">
+  <img src="assets/qwen3-before.png" alt="Before: live qwen3:4b run showing 6.6% hit rate with TIMESTAMP_IN_PREFIX and UUID_OR_ID_IN_PREFIX issues" width="100%" />
+</p>
+
+### After — Clean Static Prefix (`72.7%` overall, `97.0%` warm, `0` issues)
+
+<p align="center">
+  <img src="assets/qwen3-after.png" alt="After: live qwen3:4b run with clean static prefix showing 72.7% overall and 97.0% warm hit rate with zero issues" width="100%" />
+</p>
 
 ---
 
@@ -134,10 +144,13 @@ vllm-prefix-lint analyze examples/healthy_rag.jsonl --max-kv-blocks 64 --json-ou
 Gate CI builds on severe cache regressions:
 
 ```bash
-vllm-prefix-lint analyze trace.jsonl --fail-on HIGH --no-blocks
+vllm-prefix-lint analyze examples/agent_cache_buster.jsonl --no-blocks --fail-on HIGH
+vllm-prefix-lint analyze examples/healthy_rag.jsonl --no-blocks --fail-on MEDIUM
 ```
 
-![CI gate failing on agent_cache_buster.jsonl with exit code 1 and passing on healthy_rag.jsonl with exit code 0](assets/ci-gate.png)
+<p align="center">
+  <img src="assets/ci-gate.png" alt="CI gate failing on agent_cache_buster.jsonl with EXIT=1 and passing on healthy_rag.jsonl with EXIT=0" width="672" />
+</p>
 
 Use a Hugging Face tokenizer or `tiktoken` encoding:
 
@@ -202,6 +215,7 @@ Bundled in `examples/`:
 
 ---
 
-## License
+## Author & License
 
-MIT License © 2026 Sarthakk Anjariya
+- **Author:** Sarthakk Anjariya
+- **License:** [MIT License](LICENSE) © 2026 Sarthakk Anjariya
